@@ -231,6 +231,19 @@ video = "https://youtu.be/abc"
 permissions = ["network"]
 "#;
 
+    /// The manifest DeskGrid was reviewed with at 29dea153 (#3863).
+    const DESKGRID: &str = r#"
+name = "DeskGrid"
+description = "Native Rust macOS-style Liquid Glass desktop widgets synced live with WinRust Oxid"
+category = "Apps"
+version = "1.0.0"
+download = "https://github.com/Kavin-Amudhan/DeskGrid/releases/download/v1.0.0/deskgrid.zip"
+sha256 = "f7dadce8bd1841f1457c9b33a364027cc949702b8c3490519433e16309708271"
+icon = "store/icon.png"
+screenshots = ["store/screenshot-desktop.png"]
+permissions = ["network", "registry-hkcu"]
+"#;
+
     #[test]
     fn parse_manifest() {
         let m = Manifest::parse(SAMPLE).unwrap();
@@ -358,5 +371,20 @@ permissions = ["network"]
         };
         assert!(pin_matches(&m, &e, "c1"));
         assert!(!pin_matches(&m, &e, "c2"));
+    }
+
+    #[test]
+    fn repo_index_pins_deskgrid_manifest() {
+        let entries = parse_index(include_str!("../../../store/index.txt"));
+        let e = entries.iter().find(|e| e.repo == "Kavin-Amudhan/DeskGrid").expect("DeskGrid entry in store/index.txt");
+        let m = Manifest::parse(DESKGRID).unwrap();
+        assert!(m.validate().is_ok());
+        assert!(safe_project_name(&e.name));
+        assert_eq!((e.file.as_str(), e.name.as_str(), e.category.as_str(), e.author.as_str()), ("deskgrid.zip", "DeskGrid", "Apps", "Kavin-Amudhan"));
+        assert!(pin_matches(&m, e, "29dea153ffdede06bda128717e1d958e992edc91"));
+        assert!(!pin_matches(&m, e, "later-commit"));
+        let mut changed = m.clone();
+        changed.sha256 = "0".repeat(64);
+        assert!(!pin_matches(&changed, e, "29dea153ffdede06bda128717e1d958e992edc91"));
     }
 }
