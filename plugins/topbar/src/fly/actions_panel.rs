@@ -33,12 +33,9 @@ pub(super) unsafe fn run_panel_act(a: Act, rect: RECT, x: i32) {
             phone::open_send_window();
             let _ = owner;
         }
-        Act::PhoneRecv => {
-            // Close Start before the file picker opens: the dialog activates and Start would close itself as
-            // inactive, taking its owned dialog down with it. The bar owns the picker instead.
-            let owner = crate::BAR.load(Relaxed) as HWND;
+        Act::PhonePhotos => {
             close_now();
-            phone::receive_files(owner);
+            phone::open_photos_window();
         }
         Act::CalPrev | Act::CalNext => {
             let (mut y, mut m) = CAL.get();

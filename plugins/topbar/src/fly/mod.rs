@@ -115,7 +115,7 @@ enum Act {
     BrightBack,
     DisplaySlide(isize),
     PhoneSend,
-    PhoneRecv,
+    PhonePhotos,
     Mute,
     WifiBack,
     WifiSwitch,

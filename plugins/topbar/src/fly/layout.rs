@@ -260,7 +260,7 @@ pub(super) fn rects(k: Kind) -> Vec<(RECT, Act)> {
             }
             if phone::panel_on() {
                 v.push((phone::send_rect(w, h), Act::PhoneSend));
-                v.push((phone::recv_rect(w, h), Act::PhoneRecv));
+                v.push((phone::photos_rect(w, h), Act::PhonePhotos));
             }
             // Win7: the open group card lies over the two columns, so its hit rects come last (act_at searches backwards).
             if crate::start_win7() && QUERY.with_borrow(|q| q.is_empty()) {

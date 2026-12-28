@@ -209,7 +209,7 @@ unsafe fn paint_phone_panel(dc: HDC, w: i32, h: i32, card: u32, over: Option<Act
     text(dc, t!("Телефон", "Phone"), r(x0 + 72, 50, w - 18, 70), pal().dim, DT_LEFT);
     for (rc, act, glyph, label) in [
         (phone::send_rect(w, h), Act::PhoneSend, "\u{E724}", t!("Отправить файл", "Send file")),
-        (phone::recv_rect(w, h), Act::PhoneRecv, "\u{E896}", t!("Получить файл", "Receive file")),
+        (phone::photos_rect(w, h), Act::PhonePhotos, "\u{E91B}", t!("Фото телефона", "Phone photos")),
     ] {
         let hot = over == Some(act);
         let base = mix(card, pal().text, if hot { 0.14 } else { 0.06 });
