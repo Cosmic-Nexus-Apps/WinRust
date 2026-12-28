@@ -27,16 +27,18 @@ pub(super) fn needs_start_power_confirm(confirm_on: bool, mac: bool, armed: i32,
 
 pub(super) unsafe fn run_panel_act(a: Act, rect: RECT, x: i32) {
     match a {
-        Act::PhoneSend | Act::PhoneRecv => {
+        Act::PhoneSend => {
+            let owner = crate::BAR.load(Relaxed) as HWND;
+            close_now();
+            phone::open_send_window();
+            let _ = owner;
+        }
+        Act::PhoneRecv => {
             // Close Start before the file picker opens: the dialog activates and Start would close itself as
             // inactive, taking its owned dialog down with it. The bar owns the picker instead.
             let owner = crate::BAR.load(Relaxed) as HWND;
             close_now();
-            if a == Act::PhoneSend {
-                phone::send_files(owner);
-            } else {
-                phone::receive_files(owner);
-            }
+            phone::receive_files(owner);
         }
         Act::CalPrev | Act::CalNext => {
             let (mut y, mut m) = CAL.get();

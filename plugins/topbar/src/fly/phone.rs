@@ -114,30 +114,39 @@ fn finish(kind: &str, ok: usize, total: usize, first_err: Option<String>) {
     set_status(text);
 }
 
-pub(super) unsafe fn send_files(owner: HWND) {
+/// Phone Link's device id from the Mobility registry (the key `AccountDeviceInfo` lists).
+fn device_id() -> Option<String> {
+    let info = winrust_common::reg::get_text(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Mobility", "AccountDeviceInfo")?;
+    let rest = info.split_once("\"Devices\":{")?.1.strip_prefix('"')?;
+    let end = rest.find('"')?;
+    let id = &rest[..end];
+    (!id.is_empty()).then(|| id.to_string())
+}
+
+fn uri_encode(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// Opens the native Windows/Phone Link "Send files" window for the connected phone.
+pub(super) unsafe fn open_send_window() {
     let Some(phone) = find() else {
         set_status(t!("Телефон не подключён", "Phone not connected").into());
         return;
     };
-    let target = [phone.root.join("storage").join("Download"), phone.root.join("storage")].into_iter().find(|p| p.is_dir());
-    let Some(target) = target else {
-        set_status(t!("Папка телефона недоступна", "Phone folder is unavailable").into());
+    let Some(id) = device_id() else {
+        set_status(t!("Телефон не найден в Phone Link", "Phone not found in Phone Link").into());
         return;
     };
-    let files = pick_files(owner, None);
-    if files.is_empty() { return; }
-    let total = files.len();
-    set_status(format!("{} ({total})", t!("Отправка файлов...", "Sending files...")));
-    crate::shared::spawn(move || {
-        let (mut ok, mut first_err) = (0usize, None);
-        for f in &files {
-            match copy_one(f, &target) {
-                Ok(_) => ok += 1,
-                Err(e) => { if first_err.is_none() { first_err = Some(e.to_string()); } }
-            }
-        }
-        finish("send", ok, total, first_err);
-    });
+    let uri = format!("ms-crossdevice-share:?scenarioId=WinShareSendFiles&deviceId={}&deviceName={}", uri_encode(&id), uri_encode(&phone.name));
+    open(&wide(&uri));
 }
 
 pub(super) unsafe fn receive_files(owner: HWND) {
