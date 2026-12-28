@@ -82,14 +82,14 @@ pub(in crate::fly::draw) unsafe fn paint_quick(dc: HDC, k: Kind, w: i32, h: i32,
         let sl = sl_top();
         panel(dc, r(16, sl - 4, w - 16, sl + 4 + 44 * n + OUTPUT_H), card, edge(card), sc(24));
         let mut y = sl;
-        let b = BRIGHT.get();
-        if b >= 0 {
+        for (a, glyph, v) in [(Act::BrightSlide, "\u{E706}", BRIGHT.get()), (Act::ExtBrightSlide, "\u{E7F8}", EXT_BRIGHT.get())] {
+            if v < 0 { continue; }
             SelectObject(dc, f_glyph);
-            crate::status::themes::control(dc, "\u{E706}", r(24, y, 60, y + 40), mix(pal().dim, icon_ink(), 0.5), DT_CENTER);
-            let brc = rs.iter().find(|(_, a)| *a == Act::BrightSlide).unwrap().0;
-            track(dc, brc, b as f32 / 100.0);
+            crate::status::themes::control(dc, glyph, r(24, y, 60, y + 40), mix(pal().dim, icon_ink(), 0.5), DT_CENTER);
+            let rc = rs.iter().find(|(_, x)| *x == a).unwrap().0;
+            track(dc, rc, v as f32 / 100.0);
             SelectObject(dc, f_semi);
-            text(dc, &format!("{}%", b.clamp(0, 100)), RECT { left: brc.right - sc(SL_PCT_W), right: brc.right - sc(4), ..brc }, pal().dim, DT_RIGHT);
+            text(dc, &format!("{}%", v.clamp(0, 100)), RECT { left: rc.right - sc(SL_PCT_W), right: rc.right - sc(4), ..rc }, pal().dim, DT_RIGHT);
             y += 44;
         }
         g(Act::Mute, r(24, y + 2, 60, y + 38), card, mix(card, pal().text, 0.08), sc(36));

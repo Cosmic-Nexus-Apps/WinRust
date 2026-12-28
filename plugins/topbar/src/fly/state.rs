@@ -21,6 +21,7 @@ thread_local! {
     pub(super) static NO_ACCESS: Cell<bool> = const { Cell::new(false) };
     pub(super) static NET_READY: Cell<bool> = const { Cell::new(false) };
     pub(super) static BRIGHT: Cell<i32> = const { Cell::new(-1) }; // -1 = no controllable display
+    pub(super) static EXT_BRIGHT: Cell<i32> = const { Cell::new(-1) }; // external DDC/CI display, -1 = none
     pub(super) static PASS: RefCell<Option<(usize, String, GUID)>> = const { RefCell::new(None) }; // the password being typed: network, text, adapter to join with
     pub(super) static NOTE: RefCell<String> = const { RefCell::new(String::new()) };
     pub(super) static CONNECTING: RefCell<Option<(String, u64, GUID)>> = const { RefCell::new(None) }; // the network being joined, since when and by which adapter: its row animates
@@ -38,7 +39,7 @@ thread_local! {
     pub(super) static SEL: Cell<usize> = const { Cell::new(0) }; // Start: the row Enter opens (arrow keys move it)
     pub(super) static CHOSEN: Cell<bool> = const { Cell::new(false) }; // Start: an arrow explicitly chose SEL; otherwise favourites lead
     pub(super) static OVER: Cell<Option<Act>> = const { Cell::new(None) };
-    pub(super) static DRAG: Cell<u8> = const { Cell::new(0) }; // 0 none, 1 volume slider, 2 brightness slider, 3 app volume slider
+    pub(super) static DRAG: Cell<u8> = const { Cell::new(0) }; // 0 none, 1 volume slider, 2 brightness slider, 3 app volume slider, 4 external brightness slider
     pub(super) static MENU_X: Cell<i32> = const { Cell::new(0) };
     pub(super) static CAL_MINI: Cell<bool> = const { Cell::new(false) }; // the calendar shows the month alone (opened from the island's date)
     pub(super) static CONFIRM: Cell<i32> = const { Cell::new(-1) }; // 0..5 (the power index) while Start asks "really?", else -1
@@ -56,6 +57,7 @@ thread_local! {
     pub(super) static NET_READ: RefCell<ReadSlot<NetworkSnapshot>> = const { RefCell::new(ReadSlot::new()) };
     pub(super) static QUICK_READ: RefCell<ReadSlot<QuickState>> = const { RefCell::new(ReadSlot::new()) };
     pub(super) static BRIGHT_READ: RefCell<ReadSlot<i32>> = const { RefCell::new(ReadSlot::new()) };
+    pub(super) static EXT_BRIGHT_READ: RefCell<ReadSlot<i32>> = const { RefCell::new(ReadSlot::new()) };
     pub(super) static QUICK_CACHE: Cell<QuickState> = const { Cell::new(QuickState { access: false, saver: false, night_light: None, night_k: 0, light: [true; 2] }) };
     pub(super) static BT_DEVS: RefCell<Vec<BtDev>> = const { RefCell::new(Vec::new()) };
     pub(super) static BT_ON: Cell<Option<bool>> = const { Cell::new(None) };

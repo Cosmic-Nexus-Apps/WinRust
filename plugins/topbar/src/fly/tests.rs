@@ -1075,4 +1075,32 @@ mod classic_flyout_tests {
             BRIGHT.set(prev_bright);
         }
     }
+
+    #[test]
+    fn external_brightness_has_its_own_slider_row() {
+        let _g = ScaleGuard::set(1.0);
+        let prev = (BRIGHT.replace(50), EXT_BRIGHT.replace(50));
+        let (_, both_h) = size(Kind::Quick);
+        BRIGHT.set(-1);
+        EXT_BRIGHT.set(-1);
+        let (_, vol_h) = size(Kind::Quick);
+        assert_eq!(both_h, vol_h + 88, "each brightness slider adds one 44 px row");
+        BRIGHT.set(50);
+        EXT_BRIGHT.set(50);
+        let rs = rects(Kind::Quick);
+        let brc = rs.iter().find(|(_, a)| *a == Act::BrightSlide).unwrap().0;
+        let erc = rs.iter().find(|(_, a)| *a == Act::ExtBrightSlide).unwrap().0;
+        assert_eq!((brc.left, brc.right), (erc.left, erc.right));
+        assert_eq!(erc.top, brc.top + 44);
+        for (rc, act) in [(brc, Act::BrightSlide), (erc, Act::ExtBrightSlide)] {
+            assert!(act_at(Kind::Quick, (rc.left + rc.right) / 2, (rc.top + rc.bottom) / 2).is_some_and(|t| t.1 == act));
+            for &(other, other_act) in &rs {
+                if other_act != act {
+                    assert!(!overlaps(rc, other), "slider overlapped another control");
+                }
+            }
+        }
+        BRIGHT.set(prev.0);
+        EXT_BRIGHT.set(prev.1);
+    }
 }

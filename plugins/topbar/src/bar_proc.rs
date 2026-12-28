@@ -153,7 +153,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
         VOLUME_READ => handle_volume_read(hwnd),
         BRIGHTNESS_READ => popups::brightness_osd_read(hwnd, wp, lp),
         DESKTOP_CHANGED => { fs_update(hwnd); popups::show_desktop_osd(hwnd); }
-        BRIGHTNESS_SET => bar_wheel::on_brightness_set(hwnd, wp as i32),
+        BRIGHTNESS_SET => bar_wheel::on_brightness_set(hwnd, wp as i32, lp as u8),
         TOAST => {
             notify_ui::drain_and_show();
         }

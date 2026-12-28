@@ -112,10 +112,10 @@ pub(in crate::fly::draw) unsafe fn mac_quick(dc: HDC, w: i32, h: i32, hot: &dyn 
         fill_round(dc, g.knob_x, yy, g.kd, g.kd, g.kd / 2.0, white, 1.0);
     };
     let mut y = sl_top();
-    let b = BRIGHT.get();
-    if b >= 0 {
-        if let Some(rc) = at(Act::BrightSlide) {
-            slider(y, rc, b as f32 / 100.0, "\u{E706}", soft, None);
+    for (a, glyph, v) in [(Act::BrightSlide, "\u{E706}", BRIGHT.get()), (Act::ExtBrightSlide, "\u{E7F8}", EXT_BRIGHT.get())] {
+        if v < 0 { continue; }
+        if let Some(rc) = at(a) {
+            slider(y, rc, v as f32 / 100.0, glyph, soft, None);
         }
         y += 44;
     }

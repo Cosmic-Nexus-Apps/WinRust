@@ -30,8 +30,11 @@ pub(crate) fn wifi_changed() { wake_reads(WIFI_CHANGED); }
 /// A Bluetooth connect/disconnect finished. Ask the current panel for a fresh list.
 pub(crate) fn bt_changed() { wake_reads(BT_CHANGED); }
 
-/// Brightness changed outside Quick Settings: refresh its slider if open.
+/// Brightness changed outside Quick Settings: refresh the internal slider if open.
 pub(crate) fn brightness_changed() { wake_reads(BRIGHTNESS_CHANGED); }
+
+/// The external monitor's brightness changed outside Quick Settings: refresh that slider if open.
+pub(crate) fn ext_brightness_changed() { wake_reads(EXT_BRIGHTNESS_CHANGED); }
 
 /// Radio presence or state finished refreshing in `quick`: resize and repaint Quick Settings if open.
 pub(crate) fn radios_changed() { wake_reads(RADIOS_CHANGED); }
@@ -66,6 +69,7 @@ pub(super) unsafe fn deliver_reads(hw: HWND, k: Kind) {
     let quick = QUICK_READ.with_borrow_mut(|slot| slot.take(generation));
     let network = NET_READ.with_borrow_mut(|slot| slot.take(generation));
     let bright = BRIGHT_READ.with_borrow_mut(|slot| slot.take(generation));
+    let ext_bright = EXT_BRIGHT_READ.with_borrow_mut(|slot| slot.take(generation));
     let bt_snap = BT_READ.with_borrow_mut(|slot| slot.take(generation));
     let mut redraw = false;
     if k == Kind::Quick {
@@ -75,6 +79,10 @@ pub(super) unsafe fn deliver_reads(hw: HWND, k: Kind) {
         }
         if let Some(v) = bright.filter(|_| DRAG.get() != 2) {
             BRIGHT.set(v);
+            redraw = true;
+        }
+        if let Some(v) = ext_bright.filter(|_| DRAG.get() != 4) {
+            EXT_BRIGHT.set(v);
             redraw = true;
         }
     }
@@ -174,6 +182,9 @@ pub(super) unsafe fn deliver_reads(hw: HWND, k: Kind) {
         QUICK_READ.with_borrow_mut(|slot| slot.start(generation, QuickState::read, wake));
         if DRAG.get() != 2 {
             BRIGHT_READ.with_borrow_mut(|slot| slot.start(generation, read_brightness, wake));
+        }
+        if DRAG.get() != 4 {
+            EXT_BRIGHT_READ.with_borrow_mut(|slot| slot.start(generation, read_ext_brightness, wake));
         }
     }
     if matches!(k, Kind::Quick | Kind::Wifi) && PASS.with_borrow(|p| p.is_none()) {

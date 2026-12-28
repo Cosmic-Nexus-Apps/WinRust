@@ -23,21 +23,19 @@ pub(super) fn rects(k: Kind) -> Vec<(RECT, Act)> {
                 v.push((RECT { left: x, top: mc.top + inset, right: x + sc(36), bottom: mc.bottom - inset }, Act::Media(j)));
             }
             let mut y = sl_top();
-            if glass {
-                if BRIGHT.get() >= 0 {
-                    v.push((quick_slider_rect(w, y, true, Act::BrightSlide), Act::BrightSlide));
+            for a in [Act::BrightSlide, Act::ExtBrightSlide] {
+                if (if a == Act::BrightSlide { BRIGHT.get() } else { EXT_BRIGHT.get() }) >= 0 {
+                    v.push((quick_slider_rect(w, y, glass, a), a));
                     y += 44;
                 }
+            }
+            if glass {
                 v.push((r(QM, y + 4, QM + 32, y + 36), Act::Mute));
                 v.push((quick_slider_rect(w, y, true, Act::VolSlide), Act::VolSlide));
                 v.push((r(w - QM - 32, y + 4, w - QM, y + 36), Act::Mixer));
                 v.push((out_row(w, y + 44), Act::Outputs));
                 v.push((r(w - QM - 36, h - QM - 36, w - QM, h - QM), Act::Settings("ms-settings:")));
                 return v;
-            }
-            if BRIGHT.get() >= 0 {
-                v.push((quick_slider_rect(w, y, false, Act::BrightSlide), Act::BrightSlide));
-                y += 44;
             }
             v.push((r(24, y, 60, y + 40), Act::Mute));
             v.push((quick_slider_rect(w, y, false, Act::VolSlide), Act::VolSlide));
@@ -272,8 +270,9 @@ pub(super) fn rects(k: Kind) -> Vec<(RECT, Act)> {
 }
 /// Slider row hit-test rect in `Kind::Quick` (`glass` = Oxid style) for `a` at logical row top `y`.
 pub(super) fn quick_slider_rect(w: i32, y: i32, glass: bool, a: Act) -> RECT {
-    if glass { r(QM + 38, y, if a == Act::BrightSlide { w - QM } else { w - QM - 38 }, y + 40) }
-    else if a == Act::BrightSlide { r(64, y, w - 24, y + 40) }
+    let bright = matches!(a, Act::BrightSlide | Act::ExtBrightSlide);
+    if glass { r(QM + 38, y, if bright { w - QM } else { w - QM - 38 }, y + 40) }
+    else if bright { r(64, y, w - 24, y + 40) }
     else { r(64, y, w - 64, y + 40) }
 }
 

@@ -8,14 +8,12 @@ pub(super) fn slide_pick(k: Kind, mac: bool, a: Act, last: i32, x: i32, rect: RE
 }
 
 pub(super) unsafe fn slide(k: Kind, a: Act, x: i32, rect: RECT) -> bool {
-    let last = if a == Act::VolSlide { crate::slider::shown_volume(VOL.get()) } else { BRIGHT.get() };
+    let last = match a { Act::VolSlide => crate::slider::shown_volume(VOL.get()), Act::ExtBrightSlide => EXT_BRIGHT.get(), _ => BRIGHT.get() };
     let (v, write) = slide_pick(k, crate::mac(), a, last, x, rect);
-    if a != Act::VolSlide {
-        BRIGHT.set(v);
-    }
+    match a { Act::VolSlide => {}, Act::ExtBrightSlide => EXT_BRIGHT.set(v), _ => BRIGHT.set(v) }
     if let Some(v) = write {
         // brightness writes each level the pointer passes, not only on release (#558)
-        if a == Act::VolSlide { set_volume(v); } else { set_brightness(v); }
+        match a { Act::VolSlide => set_volume(v), Act::ExtBrightSlide => set_ext_brightness(v), _ => set_brightness(v) }
         return true;
     }
     false
@@ -78,13 +76,13 @@ pub(super) unsafe fn launch(i: usize) -> bool {
 pub(super) unsafe fn run_act(a: Act, rect: RECT, x: i32) {
 
     match a {
-        Act::VolSlide | Act::BrightSlide => {
-            if a == Act::BrightSlide {
-                BRIGHT_READ.with_borrow_mut(ReadSlot::invalidate);
-            } else {
-                read_volume();
+        Act::VolSlide | Act::BrightSlide | Act::ExtBrightSlide => {
+            match a {
+                Act::BrightSlide => BRIGHT_READ.with_borrow_mut(ReadSlot::invalidate),
+                Act::ExtBrightSlide => EXT_BRIGHT_READ.with_borrow_mut(ReadSlot::invalidate),
+                _ => read_volume(),
             }
-            DRAG.set(if a == Act::VolSlide { 1 } else { 2 });
+            DRAG.set(match a { Act::VolSlide => 1, Act::BrightSlide => 2, _ => 4 });
             SetCapture(FH.get());
             slide(FLY.get().unwrap_or(Kind::Quick), a, x, rect);
         }

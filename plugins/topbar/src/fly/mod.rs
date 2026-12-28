@@ -61,7 +61,7 @@ pub(crate) use panel::{move_over_pill, preview_type, sweep_ghost, toggle_month, 
 pub(crate) use pos::{move_menu, move_to_bar};
 pub use state::{MItem, sleep_now};
 pub(crate) use state::{active_hwnd, menu_row_h, menu_width};
-pub(crate) use sync::{brightness_changed, bt_changed, radios_changed, refresh_mixer, wifi_changed};
+pub(crate) use sync::{brightness_changed, bt_changed, ext_brightness_changed, radios_changed, refresh_mixer, wifi_changed};
 use reads::ReadSlot;
 pub(crate) use appicons::*;
 pub(crate) use start::*;
@@ -103,6 +103,7 @@ enum Act {
     AppMute(u64),
     AppSlide(u64),
     BrightSlide,
+    ExtBrightSlide,
     Mute,
     WifiBack,
     WifiSwitch,
@@ -163,6 +164,7 @@ pub static PREVIEW: AtomicBool = AtomicBool::new(false); // `--preview`: stays o
 const READS_READY: u32 = WM_APP + 1;
 const WIFI_CHANGED: u32 = WM_APP + 2;
 const BRIGHTNESS_CHANGED: u32 = WM_APP + 3;
+const EXT_BRIGHTNESS_CHANGED: u32 = WM_APP + 6;
 const RADIOS_CHANGED: u32 = WM_APP + 4;
 const BT_CHANGED: u32 = WM_APP + 5;
 static BT_NOTE: Mutex<Option<String>> = Mutex::new(None);

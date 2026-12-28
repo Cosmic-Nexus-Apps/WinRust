@@ -148,7 +148,12 @@ pub(crate) unsafe fn add_brightness(hwnd: HWND, steps: i32) {
             QUEUE.lock().unwrap_or_else(|e| e.into_inner()).record_level(hmon, next, done_at);
             let bar = BAR.load(Relaxed) as HWND;
             if !bar.is_null() {
-                unsafe { PostMessageW(bar, BRIGHTNESS_SET, next as WPARAM, 0) };
+                let target = match winrust_common::brightness::is_internal_monitor(hmon) {
+                    Some(true) => 1,
+                    Some(false) => 2,
+                    None => 3,
+                };
+                unsafe { PostMessageW(bar, BRIGHTNESS_SET, next as WPARAM, target as LPARAM) };
             }
         }
     });
@@ -158,12 +163,13 @@ pub(crate) unsafe fn add_brightness(hwnd: HWND, steps: i32) {
 }
 
 /// Runs on the main bar UI thread after a wheel brightness adjustment completes.
-pub(crate) unsafe fn on_brightness_set(bar: HWND, level: i32) {
+pub(crate) unsafe fn on_brightness_set(bar: HWND, level: i32, targets: u8) {
     let level = level.clamp(0, 100);
     popups::note_brightness_level(level);
     island::brightness(level);
     popups::show_brightness_osd(bar, level);
-    fly::brightness_changed();
+    if targets & 1 != 0 { fly::brightness_changed(); }
+    if targets & 2 != 0 { fly::ext_brightness_changed(); }
 }
 
 #[cfg(test)]

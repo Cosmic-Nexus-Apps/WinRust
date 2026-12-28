@@ -59,7 +59,7 @@ pub(super) unsafe fn on_mouse(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM, k: Kin
                 let changed = if DRAG.get() == 3 {
                     mixer::drag_move(x)
                 } else {
-                    let want = if DRAG.get() == 1 { Act::VolSlide } else { Act::BrightSlide };
+                    let want = match DRAG.get() { 1 => Act::VolSlide, 4 => Act::ExtBrightSlide, _ => Act::BrightSlide };
                     rects(k).into_iter().find(|(_, a)| *a == want).is_some_and(|(rc, a)| slide(k, a, x, rc))
                 };
                 if changed {
@@ -212,6 +212,8 @@ pub(super) unsafe fn on_mouse(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM, k: Kin
                 ReleaseCapture();
                 if d == 2 {
                     set_brightness(BRIGHT.get());
+                } else if d == 4 {
+                    set_ext_brightness(EXT_BRIGHT.get());
                 } else if d == 1 {
                     read_volume();
                 }
