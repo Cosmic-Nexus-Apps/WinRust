@@ -338,7 +338,7 @@ mod nav_tab_tests {
     #[test]
     fn portable_devices_appear_in_this_pc_without_polluting_drive_letters() {
         let phone = PathBuf::from(crate::sh::PORTABLE).join("XPLORE 6");
-        super::DRIVES.set(vec![super::Drive { root: r"C:\".into(), title: "System (C:)".into(), kind: "Local disk", cap: None, icon: super::SIID_DRIVEFIXED, sys: 7 }]);
+        super::DRIVES.set(vec![super::Drive { root: r"C:\".into(), title: "System (C:)".into(), kind: "Local disk", cap: None, icon: super::SIID_DRIVEFIXED, sys: 7, phone: false }]);
         super::DEVICES.set(vec![crate::sh::PortableDevice { name: "XPLORE 6".into(), path: phone.clone(), icon: 50 }]);
 
         let rows = super::drive_rows();

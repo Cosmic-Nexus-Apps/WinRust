@@ -1,4 +1,4 @@
-//! Phones that Windows Phone Link exposes as folders under `%USERPROFILE%\CrossDevice`.
+﻿//! Phones that Windows Phone Link exposes as folders under `%USERPROFILE%\CrossDevice`.
 //! Their saved searches (`.search-ms` behind the root `.lnk` shortcuts) are mapped to the real folder they scope.
 
 use std::{fs, path::{Component, Path, PathBuf}};
@@ -25,13 +25,15 @@ pub(crate) fn phones() -> Vec<(String, PathBuf)> {
 }
 
 /// The folder a Phone Link `.search-ms` shortcut points into, e.g.
-/// `Saved Searches\Camera.search-ms` with `::{CLSID}\storage\DCIM` -> `<phone>\storage\DCIM`.
+/// `Saved Searches\Camera.search-ms` with `::{CLSID}\storage\DCIM` -> `<phone>\storage\DCIM\Camera`.
+/// Saved searches over all of `storage` are narrowed by their kind (pictures/videos to the camera folder, etc.).
 pub(crate) fn search_ms_folder(search: &Path) -> Option<PathBuf> {
     if !search.extension().is_some_and(|e| e.eq_ignore_ascii_case("search-ms")) { return None; }
     let saved = search.parent()?;
     if !saved.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Saved Searches")) { return None; }
     let root = saved.parent()?;
     let text = fs::read_to_string(search).ok()?;
+    let kind = ["video", "picture", "music", "document"].into_iter().find(|k| text.contains(&format!("<kind name=\"{k}\"")));
     for tag in text.split("<include ").skip(1) {
         let tag = tag.split('>').next().unwrap_or(tag);
         let Some(start) = tag.find("path=\"") else { continue };
@@ -40,7 +42,16 @@ pub(crate) fn search_ms_folder(search: &Path) -> Option<PathBuf> {
         let Some((_, rel)) = value[..end].strip_prefix("::{")?.split_once('}') else { continue };
         let rel = rel.trim_start_matches(['\\', '/']);
         if rel.is_empty() || Path::new(rel).components().any(|c| !matches!(c, Component::Normal(_))) { continue; }
-        let target = root.join(rel);
+        let low = rel.to_ascii_lowercase();
+        let candidates: &[&str] = match (&*low, kind) {
+            ("storage", Some("video")) => &["storage\\DCIM\\Camera", "storage\\Movies", "storage\\DCIM", "storage"],
+            ("storage", Some("picture")) => &["storage\\DCIM\\Camera", "storage\\Pictures", "storage\\DCIM", "storage"],
+            ("storage", Some("music")) => &["storage\\Music", "storage"],
+            ("storage", Some("document")) => &["storage\\Documents", "storage"],
+            ("storage\\dcim", Some("video" | "picture")) => &["storage\\DCIM\\Camera", "storage\\DCIM"],
+            _ => &[],
+        };
+        let target = if candidates.is_empty() { root.join(rel) } else { candidates.iter().map(|c| root.join(c)).find(|p| p.is_dir()).unwrap_or_else(|| root.join(rel)) };
         if target.is_dir() { return Some(target); }
     }
     None
@@ -83,4 +94,29 @@ mod tests {
         assert_eq!(search_ms_folder(&search), None);
         let _ = fs::remove_dir_all(&d);
     }
+
+    #[test]
+    fn media_saved_searches_open_their_media_folder_instead_of_storage_root() {
+        let d = temp("media");
+        let phone = d.join("OnePlus Nord 3 5G");
+        let saved = phone.join("Saved Searches");
+        let storage = phone.join("storage");
+        let camera = storage.join("DCIM").join("Camera");
+        let pictures = storage.join("Pictures");
+        let docs = storage.join("Documents");
+        for dir in [&saved, &camera, &pictures, &docs] { fs::create_dir_all(dir).unwrap(); }
+        let write = |name: &str, xml: &str| {
+            let p = saved.join(name);
+            fs::write(&p, xml).unwrap();
+            search_ms_folder(&p)
+        };
+        let scope = r#"<include path="::{3D7A761B-1EE8-494C-9D3E-5484D316D27E}\storage" />"#;
+        assert_eq!(write("Camera.search-ms", r#"<kind name="video" /><include path="::{X}\storage\DCIM" />"#), Some(camera.clone()));
+        assert_eq!(write("Images.search-ms", &format!(r#"<kind name="picture" />{scope}"#)), Some(camera.clone()));
+        assert_eq!(write("Videos.search-ms", &format!(r#"<kind name="video" />{scope}"#)), Some(camera));
+        assert_eq!(write("Documents.search-ms", &format!(r#"<kind name="document" />{scope}"#)), Some(docs));
+        assert_eq!(write("Downloads.search-ms", r#"<kind name="item" /><include path="::{X}\storage\Pictures" />"#), Some(pictures));
+        let _ = fs::remove_dir_all(&d);
+    }
 }
+
