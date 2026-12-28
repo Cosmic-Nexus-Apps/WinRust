@@ -104,11 +104,11 @@ pub(crate) fn drive_inventory() -> Vec<Drive> {
         }
     }
     // Phone Link exposes wirelessly connected phones as folders under %USERPROFILE%\CrossDevice.
+    // Use the stock icon: asking the shell for a CrossDevice folder can stall while Phone Link is offline.
     for (name, path) in crate::cross_device::phones() {
         let root = path.to_string_lossy().into_owned();
-        let icon = own_icon(&w(&root));
-        let sys = if icon >= 0 { icon } else { stock_icon(SIID_DRIVEFIXED) };
-        let kind = t!("Телефон", "Phone");
+        let sys = stock_icon(SIID_DRIVEFIXED);
+        let kind = t!("Телефон", "Phone", ar: "هاتف", ja: "スマートフォン", pt: "Telefone", zh: "手机", cs: "Telefon", es: "Teléfono", de: "Smartphone", fr: "Téléphone", tr: "Telefon", tw: "手機", ko: "휴대폰", uk: "Телефон", pl: "Telefon");
         drives.push(Drive { root, title: name, kind, cap: None, icon: SIID_DRIVEFIXED, sys, phone: true });
     }
     drives
@@ -217,7 +217,7 @@ pub(crate) fn drive_info(root: &str) -> Option<(String, &'static str, Option<(u6
 
 /// Classify from the sidebar's inventory without asking the filesystem again.
 pub(crate) fn known_local_drive(letter: u8) -> bool {
-    DRIVES.with_borrow(|drives| drives.iter().any(|d| d.root.as_bytes()[0].eq_ignore_ascii_case(&letter) && d.icon != SIID_DRIVENET))
+    DRIVES.with_borrow(|drives| drives.iter().any(|d| !d.phone && d.root.as_bytes()[0].eq_ignore_ascii_case(&letter) && d.icon != SIID_DRIVENET))
 }
 
 pub fn drive_text(root: &str, column: i32) -> String {
