@@ -277,7 +277,9 @@ fn shell_open(h: HWND, p: PathBuf) {
         let lnk = open::is_lnk(&path);
         let run_as = lnk && open::link_runas(&path);
         // a normal shortcut to a folder is that folder: Windows would open it in its own Explorer (#2455)
-        let folder_target = (lnk && !run_as).then(|| link_path(&path).filter(|t| t.is_dir())).flatten();
+        let folder_target = (lnk && !run_as).then(|| link_path(&path).and_then(|t| {
+            if t.is_dir() { Some(t) } else { crate::cross_device::search_ms_folder(&t) }
+        })).flatten();
         match open::plan_open(lnk, run_as, folder_target) {
             open::OpenPlan::Folder(dir) => {
                 if on_desk { return folder::open_desk_folder(hw as HWND, dir); }

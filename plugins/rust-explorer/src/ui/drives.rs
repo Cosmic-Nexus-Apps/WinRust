@@ -21,7 +21,7 @@ pub(crate) fn wsl_distros() -> Vec<String> {
     out
 }
 
-pub(crate) struct Drive { pub(crate) root: String, pub(crate) title: String, pub(crate) kind: &'static str, pub(crate) cap: Option<(u64, u64)>, pub(crate) icon: SHSTOCKICONID, pub(crate) sys: i32 } // sys: the row's icon in the system image list (the drive's own, else the stock one), -1 = none
+pub(crate) struct Drive { pub(crate) root: String, pub(crate) title: String, pub(crate) kind: &'static str, pub(crate) cap: Option<(u64, u64)>, pub(crate) icon: SHSTOCKICONID, pub(crate) sys: i32, pub(crate) phone: bool } // sys: the row's icon in the system image list (the drive's own, else the stock one), -1 = none
 
 thread_local! {
     pub(crate) static DRIVES: RefCell<Vec<Drive>> = const { RefCell::new(Vec::new()) };
@@ -100,8 +100,16 @@ pub(crate) fn drive_inventory() -> Vec<Drive> {
             // A network drive keeps the stock icon: asking the shell about a dead share can stall the UI.
             let sys = if icon == SIID_DRIVENET { -1 } else { own_icon(&path) };
             let sys = if sys >= 0 { sys } else { stock_icon(icon) };
-            drives.push(Drive { root, title: format!("{name} ({letter}:)"), kind, cap, icon, sys });
+            drives.push(Drive { root, title: format!("{name} ({letter}:)"), kind, cap, icon, sys, phone: false });
         }
+    }
+    // Phone Link exposes wirelessly connected phones as folders under %USERPROFILE%\CrossDevice.
+    for (name, path) in crate::cross_device::phones() {
+        let root = path.to_string_lossy().into_owned();
+        let icon = own_icon(&w(&root));
+        let sys = if icon >= 0 { icon } else { stock_icon(SIID_DRIVEFIXED) };
+        let kind = t!("Телефон", "Phone");
+        drives.push(Drive { root, title: name, kind, cap: None, icon: SIID_DRIVEFIXED, sys, phone: true });
     }
     drives
 }
@@ -274,7 +282,7 @@ mod capacity_tests {
     use super::{Drive, update_capacity};
 
     fn drive(root: &str, cap: Option<(u64, u64)>) -> Drive {
-        Drive { root: root.into(), title: String::new(), kind: "", cap, icon: 0, sys: -1 }
+        Drive { root: root.into(), title: String::new(), kind: "", cap, icon: 0, sys: -1, phone: false }
     }
 
     #[test]
