@@ -68,6 +68,20 @@ mod tests {
         assert_eq!(open_uri_request(&args(&["topbar.exe", "--open-uri", " "])), None);
     }
 
+    #[test]
+    fn open_uri_allows_only_phone_link_schemes() {
+        use super::launch::allowed_uri;
+        for ok in ["ms-crossdevice-share:?scenarioId=WinShareSendFiles", "ms-phone:photos", "MS-PHONE:photos"] {
+            assert!(allowed_uri(ok), "{ok} should be allowed");
+        }
+        for bad in [
+            "", "file:///C:/Windows/System32/cmd.exe", "http://example.com", "ms-settings:", "ms-phone2:x",
+            r"\\server\share", r"C:\Windows\notepad.exe", " ms-phone:photos", "ms-phone",
+        ] {
+            assert!(!allowed_uri(bad), "{bad} should be rejected");
+        }
+    }
+
     use windows_sys::Win32::System::SystemServices::{MK_CONTROL, MK_LBUTTON, MK_MBUTTON, MK_SHIFT};
 
     #[test]
