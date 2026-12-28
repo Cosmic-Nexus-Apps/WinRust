@@ -13,7 +13,7 @@ mod wheel;
 
 pub(crate) use focus::{force_fg, clear_toggle, new_switch, toggle_window, minimize, note_minimize, bring, bring_fast, restore_card, bring_group, click_group, key_input, tap_e8, masked_release};
 pub(crate) use unpark::{needs_restore, parked};
-pub(crate) use launch::{close_window, shift_click, launch_instance, open, open_settings_shortcut, open_game_bar, activate_request, activate_here, activate_app, packaged};
+pub(crate) use launch::{close_window, shift_click, launch_instance, open, open_settings_shortcut, open_game_bar, activate_request, activate_here, activate_app, open_uri_request, open_uri_here, open_uri, packaged};
 pub(crate) use wheel::wheel_window;
 #[cfg(test)]
 use launch::{GAME_BAR_AUMID, GAME_BAR_URI, instance_click, direct_app, run_game_bar, shortcut_target_id};
@@ -63,6 +63,9 @@ mod tests {
         assert_eq!(activate_request(&args(&["topbar.exe", "--activate", " "])), None);
         assert_eq!(activate_request(&args(&["topbar.exe"])), None);
         assert_eq!(activate_request(&args(&["topbar.exe", "--preview", "menu"])), None);
+        assert_eq!(open_uri_request(&args(&["topbar.exe", "--open-uri", "ms-crossdevice-share:x"])), Some("ms-crossdevice-share:x"));
+        assert_eq!(open_uri_request(&args(&["topbar.exe", "--open-uri"])), None);
+        assert_eq!(open_uri_request(&args(&["topbar.exe", "--open-uri", " "])), None);
     }
 
     use windows_sys::Win32::System::SystemServices::{MK_CONTROL, MK_LBUTTON, MK_MBUTTON, MK_SHIFT};

@@ -146,7 +146,7 @@ pub(super) unsafe fn open_send_window() {
         return;
     };
     let uri = format!("ms-crossdevice-share:?scenarioId=WinShareSendFiles&deviceId={}&deviceName={}", uri_encode(&id), uri_encode(&phone.name));
-    open(&wide(&uri));
+    open_uri(&uri);
 }
 
 pub(super) unsafe fn receive_files(owner: HWND) {
