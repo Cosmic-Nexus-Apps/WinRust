@@ -51,7 +51,8 @@ pub(in crate::fly) unsafe fn handle_group_rename_move(hw: HWND, wp: WPARAM, x: i
     if (wp & 1) == 0 /* MK_LBUTTON */ {
         end_group_rename_drag();
     } else if let Some((_, _, members)) = open_group_snapshot() {
-        let (sw, sh) = size(Kind::Start);
+        let (fw, sh) = size(Kind::Start);
+        let sw = phone::content_w(fw);
         let title_rc = group_title_rect(group_card_rect(sw, sh, members.len()));
         let buf = GROUP_RENAME.with_borrow(|slot| slot.as_ref().map(|r| r.buf.clone()).unwrap_or_default());
         let hit = group_rename_hit_char(hw, title_rc, &buf, x);
