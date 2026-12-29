@@ -3,7 +3,9 @@
 use super::super::*;
 
 pub(in crate::fly) const W: i32 = 360;
-pub(in crate::fly) const CARD_TOP: i32 = 58;
+pub(in crate::fly) const MASTER_TOP: i32 = 58;
+pub(in crate::fly) const MASTER_H: i32 = 82;
+pub(in crate::fly) const CARD_TOP: i32 = MASTER_TOP + MASTER_H + 10;
 pub(in crate::fly) const ROW_H: i32 = 62;
 pub(in crate::fly) const CARD_PAD: i32 = 4;
 pub(in crate::fly) const EMPTY_H: i32 = 64;
@@ -75,6 +77,9 @@ pub(in crate::fly) fn rects() -> Vec<(RECT, Act)> {
     if h > FOOT_H {
         v.push((r(12, h - FOOT_H, W - 12, h - 8), Act::Settings("ms-settings:display")));
     }
+    if super::super::BRIGHT.get() >= 0 {
+        v.push((r(22, MASTER_TOP + 34, W - 22, MASTER_TOP + 74), Act::BrightSlide));
+    }
     let vp_top = CARD_TOP;
     let vp_bot = CARD_TOP + m.rows_h;
     let scroll = clamp_scroll(super::SCROLL.get(), m.max_scroll);
@@ -118,16 +123,20 @@ mod tests {
     #[test]
     fn rects_place_one_slider_per_display() {
         let prev = super::super::DISPLAYS.with_borrow(|ds| ds.clone());
+        let prev_b = super::super::BRIGHT.replace(50);
         super::super::DISPLAYS.with_borrow_mut(|ds| {
             *ds = vec![display(11, "Built-in", Some(true), 50), display(22, "Q27G4", Some(false), 80)];
         });
         super::super::SCROLL.set(0);
         let rs = rects();
+        let master = rs.iter().find(|(_, a)| *a == Act::BrightSlide).unwrap().0;
         let a = rs.iter().find(|(_, a)| *a == Act::DisplaySlide(11)).unwrap().0;
         let b = rs.iter().find(|(_, a)| *a == Act::DisplaySlide(22)).unwrap().0;
+        assert!(master.top < a.top);
         assert!(b.top >= a.bottom);
         assert_eq!(a.left, 22);
         assert_eq!(a.right, W - 22);
         super::super::DISPLAYS.with_borrow_mut(|ds| *ds = prev);
+        super::super::BRIGHT.set(prev_b);
     }
 }

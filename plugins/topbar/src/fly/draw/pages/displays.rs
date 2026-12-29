@@ -48,6 +48,19 @@ pub(in crate::fly::draw) unsafe fn paint_displays(
     let list = displays::list();
     let m = displays::current_metrics();
     let scroll = displays::clamp_scroll(displays::SCROLL.get(), m.max_scroll);
+    let b = BRIGHT.get();
+    if b >= 0 {
+        let master = r(16, displays::MASTER_TOP, w - 16, displays::MASTER_TOP + displays::MASTER_H);
+        draw_card(master, sc(20));
+        SelectObject(dc, f_glyph);
+        crate::status::themes::control(dc, "\u{E706}", r(24, displays::MASTER_TOP + 8, 48, displays::MASTER_TOP + 30), icon_dim, DT_CENTER);
+        SelectObject(dc, f_semi);
+        text(dc, t!("Все дисплеи", "All displays", ar: "كل الشاشات", ja: "すべてのディスプレイ", pt: "Todas as telas", zh: "所有显示器", cs: "Všechny displeje", es: "Todas las pantallas", de: "Alle Displays", fr: "Tous les écrans", tr: "Tüm ekranlar", tw: "所有顯示器", ko: "모든 디스플레이", uk: "Усі дисплеї", pl: "Wszystkie ekrany"), r(54, displays::MASTER_TOP + 6, w - 24, displays::MASTER_TOP + 30), pal().text, DT_LEFT | DT_END_ELLIPSIS);
+        let slide_rc = r(22, displays::MASTER_TOP + 34, w - 22, displays::MASTER_TOP + 74);
+        track(dc, slide_rc, b as f32 / 100.0);
+        SelectObject(dc, f_semi);
+        text(dc, &format!("{}%", b.clamp(0, 100)), RECT { left: slide_rc.right - sc(SL_PCT_W), right: slide_rc.right - sc(4), ..slide_rc }, pal().dim, DT_RIGHT);
+    }
     let card_rc = r(16, CARD_TOP, w - 16, CARD_TOP + m.rows_h);
     draw_card(card_rc, sc(20));
     let pad_r = if m.max_scroll > 0 { 26 } else { 22 };

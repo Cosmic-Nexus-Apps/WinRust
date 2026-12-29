@@ -7,7 +7,7 @@ mod io;
 mod layout;
 use io::{PendingWrite, queue_writes, read_displays};
 pub(in crate::fly) use layout::{
-    CARD_TOP, W, clamp_scroll, current_metrics, rects as display_rects, row_y, size as panel_size,
+    CARD_TOP, MASTER_H, MASTER_TOP, W, clamp_scroll, current_metrics, rects as display_rects, row_y, size as panel_size,
 };
 
 #[derive(Clone, Debug)]
@@ -30,11 +30,7 @@ thread_local! {
     static DRAG_ID: Cell<Option<isize>> = const { Cell::new(None) };
 }
 
-fn sync_master() {
-    BRIGHT.set(DISPLAYS.with_borrow(|ds| ds.first().map_or(-1, |d| d.level)));
-}
-
-/// Updates every controllable display together (the general Quick Settings slider).
+/// Updates every controllable display together (the general Quick Settings and flyout slider).
 pub(in crate::fly) fn set_all(level: i32) {
     let level = level.clamp(1, 100);
     BRIGHT.set(level);
@@ -57,7 +53,6 @@ fn slide(id: isize, x: i32, rect: RECT) -> bool {
             d.level = v;
         }
     });
-    sync_master();
     if let Some(level) = write {
         queue_writes(vec![PendingWrite { id, kind, level }]);
         return true;
@@ -80,7 +75,6 @@ pub(in crate::fly) fn step(id: isize, delta: i32) -> bool {
         }
     });
     if changed {
-        sync_master();
         queue_writes(write.into_iter().collect());
     }
     changed
@@ -116,8 +110,16 @@ pub(in crate::fly) fn deliver(generation: u64) -> bool {
     if DRAG.get() == 2 || DRAG.get() == 4 {
         return false;
     }
+    let first = list.first().map(|d| d.level);
     DISPLAYS.with_borrow_mut(|cur| *cur = list);
-    sync_master();
+    // The general slider is independent of the per-monitor rows; only seed it when it has no value yet.
+    if let Some(level) = first {
+        if BRIGHT.get() < 0 {
+            BRIGHT.set(level);
+        }
+    } else {
+        BRIGHT.set(-1);
+    }
     true
 }
 
