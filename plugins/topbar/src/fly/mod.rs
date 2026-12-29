@@ -6,6 +6,7 @@ mod start_pins_ui;
 mod radio;
 mod bt;
 mod detail_header;
+mod displays;
 mod cal_keys;
 mod cal_wheel;
 mod mixer;
@@ -89,6 +90,7 @@ pub enum Kind {
     Wifi,
     Bt,
     Mixer,
+    Brightness,
     Cal,
     Start,
     Menu, // right-click menu of the bar
@@ -106,6 +108,9 @@ enum Act {
     AppMute(u64),
     AppSlide(u64),
     BrightSlide,
+    BrightPanel, // the button after the general brightness slider: display brightness flyout
+    BrightBack,
+    DisplaySlide(isize),
     Mute,
     WifiBack,
     WifiSwitch,
