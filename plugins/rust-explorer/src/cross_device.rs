@@ -78,7 +78,8 @@ mod tests {
         let d = std::env::temp_dir().join(format!("rx-crossdevice-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
-        d
+        // %TEMP% can be a short name (C:\Users\RUNNER~1), but a .lnk gives back the long one
+        PathBuf::from(fs::canonicalize(&d).unwrap().to_string_lossy().trim_start_matches(r"\\?\"))
     }
 
     fn fixture(tag: &str) -> (PathBuf, PathBuf, PathBuf) {
