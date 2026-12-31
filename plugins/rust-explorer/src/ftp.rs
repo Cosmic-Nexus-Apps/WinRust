@@ -2,7 +2,7 @@
 //! The URL is the virtual path (`ftp://host/path`); listing and opening use the shell's `msieftp` namespace.
 
 use std::{ffi::c_void, net::{TcpStream, ToSocketAddrs}, path::{Path, PathBuf}, time::Duration};
-use windows::{core::{w, Error, GUID, Interface, PCWSTR}, Win32::{Foundation::*, System::{Com::{CoInitializeEx, CoTaskMemFree, COINIT_APARTMENTTHREADED, CoUninitialize, IBindCtx}, SystemServices::SFGAO_FOLDER}, UI::{Shell::*, WindowsAndMessaging::SW_SHOWNORMAL}}};
+use windows::{core::{w, Error, GUID, Interface, PCWSTR}, Win32::{Foundation::*, System::{Com::{CoInitializeEx, CoTaskMemFree, COINIT_APARTMENTTHREADED, CoUninitialize, IBindCtx}, DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW, SetClipboardData}, Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE}, Ole::OleGetClipboard, SystemServices::SFGAO_FOLDER}, UI::{Shell::*, WindowsAndMessaging::SW_SHOWNORMAL}}};
 
 pub(crate) struct Entry { pub name: String, pub dir: bool, pub size: Option<u64>, pub time: u64, pub icon: i32 }
 
@@ -69,6 +69,123 @@ fn authority_and_path(p: &Path) -> Option<(String, String)> {
     let rest = s.get(..6).filter(|s| s.eq_ignore_ascii_case("ftp://")).map(|_| &s[6..])?;
     let (a, path) = rest.split_once('/').unwrap_or((rest, ""));
     (!a.is_empty()).then(|| (a.to_string(), path.to_string()))
+}
+
+pub(crate) struct Target { pub host: String, pub port: u16, pub user: String, pub pass: String, pub path: String }
+
+/// Connection details and decoded remote path of an FTP URL.
+pub(crate) fn target(p: &Path) -> Option<Target> {
+    let (authority, path) = authority_and_path(p)?;
+    let (userinfo, hostport) = authority.rsplit_once('@').map_or((None, authority.as_str()), |(u, h)| (Some(u), h));
+    let (user, pass) = match userinfo {
+        Some(u) => {
+            let (u, p) = u.split_once(':').unwrap_or((u, "anonymous@"));
+            (decode(u), decode(p))
+        }
+        None => ("anonymous".into(), "anonymous@".into()),
+    };
+    let (host, port) = host_port(hostport)?;
+    let segs: Vec<String> = path.split('/').filter(|s| !s.is_empty()).map(decode).collect();
+    let path = if segs.is_empty() { "/".into() } else { format!("/{}", segs.join("/")) };
+    if [&user, &pass, &path].iter().any(|s| s.chars().any(|c| c == '\r' || c == '\n')) { return None; }
+    Some(Target { host, port, user, pass, path })
+}
+
+/// The final decoded name of an FTP URL, or None for the server root.
+pub(crate) fn file_name(p: &Path) -> Option<String> {
+    let (_, path) = authority_and_path(p)?;
+    path.rsplit('/').next().filter(|s| !s.is_empty()).map(decode)
+}
+
+fn with_item<T>(url: &str, f: impl FnOnce(&IShellItem) -> Option<T>) -> Option<T> {
+    let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
+    let result = item(url).and_then(|it| f(&it));
+    if com { unsafe { CoUninitialize() }; }
+    result
+}
+
+pub(crate) fn is_dir(p: &Path) -> Option<bool> {
+    with_item(&p.to_string_lossy(), |it| unsafe { it.GetAttributes(SFGAO_FOLDER) }.ok().map(|a| a.0 & SFGAO_FOLDER.0 != 0))
+}
+
+fn with_clipboard<T>(f: impl FnOnce() -> Option<T>) -> Option<T> {
+    let mut tries = 0;
+    loop {
+        if unsafe { OpenClipboard(None) }.is_ok() { break; }
+        tries += 1;
+        if tries == 10 { return None; }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let result = f();
+    let _ = unsafe { CloseClipboard() };
+    result
+}
+
+/// Puts FTP URLs on the clipboard in Rust Explorer's own format; pasting downloads them with the Rust FTP client.
+pub(crate) fn clip_set(h: *mut c_void, paths: &[PathBuf]) -> bool {
+    let text = paths.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>().join("\n");
+    let wide: Vec<u16> = text.encode_utf16().chain([0]).collect();
+    unsafe {
+        if OpenClipboard(Some(HWND(h))).is_err() { return false; }
+        let put = (|| {
+            EmptyClipboard().ok()?;
+            let hg = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2).ok()?;
+            let p = GlobalLock(hg) as *mut u16;
+            if p.is_null() { let _ = windows::Win32::Foundation::GlobalFree(Some(hg)); return None; }
+            std::ptr::copy_nonoverlapping(wide.as_ptr(), p, wide.len());
+            let _ = GlobalUnlock(hg);
+            let fmt = RegisterClipboardFormatW(w!("WinRustFtpPaths")) as u32;
+            if SetClipboardData(fmt, Some(HANDLE(hg.0))).is_err() {
+                let _ = windows::Win32::Foundation::GlobalFree(Some(hg));
+                return None;
+            }
+            Some(())
+        })();
+        let _ = CloseClipboard();
+        put.is_some()
+    }
+}
+
+/// Whether Rust Explorer's own FTP clipboard format is on the clipboard.
+pub(crate) fn clip_available() -> bool {
+    unsafe { IsClipboardFormatAvailable(RegisterClipboardFormatW(w!("WinRustFtpPaths")) as u32).is_ok() }
+}
+
+/// FTP URLs copied in Rust Explorer, if they are still on the clipboard.
+pub(crate) fn clip_get() -> Option<Vec<PathBuf>> {
+    unsafe {
+        let fmt = RegisterClipboardFormatW(w!("WinRustFtpPaths")) as u32;
+        if IsClipboardFormatAvailable(fmt).is_err() { return None; }
+    }
+    with_clipboard(|| unsafe {
+        let fmt = RegisterClipboardFormatW(w!("WinRustFtpPaths")) as u32;
+        let data = GetClipboardData(fmt).ok()?;
+        let hg = HGLOBAL(data.0);
+        let p = GlobalLock(hg) as *const u16;
+        if p.is_null() { return None; }
+        let units = std::slice::from_raw_parts(p, GlobalSize(hg) / 2);
+        let text = units.split(|&c| c == 0).next().map(String::from_utf16_lossy)?;
+        let _ = GlobalUnlock(hg);
+        let paths: Vec<PathBuf> = text.lines().filter_map(normalize).map(PathBuf::from).collect();
+        (!paths.is_empty()).then_some(paths)
+    })
+}
+
+/// Shell items on the clipboard when they are FTP items (e.g. copy from the Shell menu), for Rust transfer instead.
+pub(crate) fn clipboard_ftp_items() -> Option<Vec<PathBuf>> {
+    unsafe {
+        let data = OleGetClipboard().ok()?;
+        let items: IShellItemArray = SHCreateShellItemArrayFromDataObject(&data).ok()?;
+        let n = items.GetCount().ok()?;
+        if n == 0 { return None; }
+        let mut out = Vec::with_capacity(n as usize);
+        for i in 0..n {
+            let it = items.GetItemAt(i).ok()?;
+            let raw = crate::sh::name_of(&it, SIGDN_DESKTOPABSOLUTEPARSING)?;
+            out.push(PathBuf::from(normalize(&raw)?));
+        }
+        Some(out)
+    }
 }
 
 /// Canonical virtual path for `name` inside `dir`.
@@ -216,6 +333,14 @@ mod tests {
         for raw in ["ftp:", r"ftp:\\", "ftp://host name", "ftps://host", "ftp.txt", r"C:\ftp", "ftp://host/a\nb"] {
             assert_eq!(normalize(raw), None, "{raw}");
         }
+    }
+
+    #[test]
+    fn ftp_target_decodes_credentials_and_path() {
+        let t = target(Path::new("ftp://user:p%40ss@host:2121/My%20Folder/a.bin")).unwrap();
+        assert_eq!((t.host.as_str(), t.port, t.user.as_str(), t.pass.as_str(), t.path.as_str()), ("host", 2121, "user", "p@ss", "/My Folder/a.bin"));
+        assert_eq!(file_name(Path::new("ftp://host/My%20Folder/a.bin")).as_deref(), Some("a.bin"));
+        assert_eq!(file_name(Path::new("ftp://host")), None);
     }
 
     #[test]

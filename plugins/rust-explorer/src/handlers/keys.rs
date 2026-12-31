@@ -208,6 +208,9 @@ pub(crate) unsafe fn handle_list_key(h: HWND, vk: u32, mods: u32) -> bool {
                 copy_paths(h, &paths, false);
                 return true;
             }
+            0x43 if !paths.is_empty() && crate::ftp::is_ftp(&dir) => {
+                if crate::ftp::clip_set(h as *mut _, &paths) { return true; }
+            }
             0x43 | 0x58 if !paths.is_empty() && !crate::ftp::is_ftp(&dir) => {
                 copy_paths(h, &paths, vk == 0x58);
                 return true;
