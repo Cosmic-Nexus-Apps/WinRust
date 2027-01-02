@@ -168,17 +168,22 @@ pub(crate) fn resized(cur: [i32; 5], mins: [i32; 5], k: usize, target: i32) -> O
     Some(next)
 }
 
-/// The list is wide enough for every column minimum, so the user can resize the columns.
+/// The list is wide enough for every shown column minimum, so the user can resize the columns.
+/// A column the layout already hid (width 0) cannot be dragged: its minimum must not lock the shown ones.
 pub(crate) unsafe fn columns_resizable(list: HWND) -> bool {
     let mut cr: RECT = std::mem::zeroed();
     GetClientRect(list, &mut cr);
     let min = COL_MIN.with(|c| c.get());
-    min != [0; 4] && columns_right(cr.right) >= sc(200) + min.iter().sum::<i32>()
+    let w = widths_now(list);
+    let shown: i32 = (0..4).map(|k| if w[k + 1] > 0 { min[k] } else { 0 }).sum();
+    min != [0; 4] && columns_right(cr.right) >= sc(200) + shown
 }
 
-/// `cur` with no column but Name below its minimum; Name gives the room.
+/// `cur` with no shown column but Name below its minimum; Name gives the room.
+/// A column hidden at width 0 keeps a zero minimum: a drag must not reopen it.
 pub(crate) fn grown(cur: [i32; 5], min: [i32; 4]) -> [i32; 5] {
-    let rest = [cur[1].max(min[0]), cur[2].max(min[1]), cur[3].max(min[2]), cur[4].max(min[3])];
+    let raise = |j: usize| if cur[j + 1] == 0 { 0 } else { min[j] };
+    let rest = [cur[1].max(raise(0)), cur[2].max(raise(1)), cur[3].max(raise(2)), cur[4].max(raise(3))];
     [cur.iter().sum::<i32>() - rest.iter().sum::<i32>(), rest[0], rest[1], rest[2], rest[3]]
 }
 
@@ -196,7 +201,6 @@ pub unsafe fn measure_columns(list: HWND, keep: bool) {
     let (f_reg, f_bold) = (list_fonts().1 as HFONT, font(text_size::dip(13), 600, ui_face()) as HFONT); // the detail font is cached
     let search = searching();
     let drives = ST.with_borrow(|st| this_pc(&st.dir)) && !search;
-    let sorted = if drives { 5 } else { SORT_COL.load(Relaxed).min(4) }; // This PC draws no sort arrow
     let mut min = [0i32; 4];
     for (k, m) in min.iter_mut().enumerate() {
         let i = k + 1;
@@ -207,8 +211,9 @@ pub unsafe fn measure_columns(list: HWND, keep: bool) {
         it.cchTextMax = 128;
         SendMessageW(hdr, HDM_GETITEMW, i, &mut it as *mut _ as isize);
         let mut label = wstr(buf.as_ptr());
-        if sorted == i { label.push_str(if SORT_ASC.load(Relaxed) { "  \u{2191}" } else { "  \u{2193}" }); }
-        let old = SelectObject(dc, if sorted == i { f_bold } else { f_reg } as HGDIOBJ);
+        // Always reserve bold sort-arrow room on sortable headers so clicking a column header never shifts widths.
+        if !drives { label.push_str("  \u{2191}"); }
+        let old = SelectObject(dc, if drives { f_reg } else { f_bold } as HGDIOBJ);
         *m = cell_width(dc, &label, if i == 3 { size_inset() } else { sc(HEADER_RIGHT) });
         SelectObject(dc, old);
     }
@@ -222,17 +227,19 @@ pub unsafe fn measure_columns(list: HWND, keep: bool) {
     };
     let mut with_bar = 0; // free space with the bar beside it: wanted, and the first thing to go in a narrow list
     let days = days_now(); // one "today" for every row measured
-    ST.with_borrow(|st| {
+    let type_samples = ST.with_borrow(|st| {
         // The expensive date/type sampling is bounded. Size can be determined
         // from the format and the largest number, even after 2,000 subfolders.
         if !drives {
-            for example in ["1024 KB", "1024.0 MB", "9999.99 GB"] { fit(2, example); }
+            fit(2, "1024 KB");
+            if !size_format::on() { for example in ["1024.0 MB", "9999.99 GB"] { fit(2, example); } }
             if cloud { for ex in [crate::availability::ONLINE, crate::availability::LOCAL, crate::availability::ALWAYS] { fit(3, crate::availability::text(ex)); } }
             if let Some(size) = st.rows.iter().filter(|r| !r.hdr && r.size != SIZE_UNKNOWN).map(|r| r.size).max() {
-                fit(2, &size_text(size));
+                fit(2, &size_format::details(size));
             }
         }
         let mut has_rows = false;
+        let mut type_samples: Vec<(String, bool)> = Vec::new();
         for r in st.rows.iter().filter(|r| !r.hdr).take(2000) {
             has_rows = true;
             if drives {
@@ -243,16 +250,19 @@ pub unsafe fn measure_columns(list: HWND, keep: bool) {
                 fit(2, &drive_text(&r.name, 3));
             } else {
                 fit(0, &friendly_date_in(date_text(r.shown_time()), &days));
-                fit(1, &type_text(&r.name, r.dir));
+                type_samples.push((r.name.clone(), r.dir));
             }
         }
         // Keep Date modified and Type at readable widths in empty folders and during the Loading placeholder.
         if !drives && !has_rows {
             let sample_time = windows_sys::Win32::Foundation::SYSTEMTIME { wYear: 2026, wMonth: 12, wDay: 28, wHour: 23, wMinute: 59, ..unsafe { std::mem::zeroed() } };
             fit(0, &crate::date_format::current().display(&sample_time));
-            fit(1, &type_text("", true));
+            type_samples.push((String::new(), true));
         }
+        type_samples
     });
+    // Resolve type_text outside ST borrow so a cache miss cannot re-enter ST through SHGetFileInfoW.
+    for (name, dir) in &type_samples { fit(1, &type_text(name, *dir)); }
     if fitted::of(list) {
         SelectObject(dc, list_fonts().0 as HGDIOBJ);
         fitted::measure(list, dc, drives, keep);
@@ -275,7 +285,7 @@ pub unsafe fn folder_size_fits(list: HWND, size: u64) {
     let dc = GetDC(list);
     let f = list_fonts().1 as HFONT; // the cached detail font: one of these arrives per folder
     let old = SelectObject(dc, f as HGDIOBJ);
-    let width = cell_width(dc, &size_text(size), size_inset()).min(sc(280));
+    let width = cell_width(dc, &size_format::details(size), size_inset()).min(sc(280));
     SelectObject(dc, old);
     ReleaseDC(list, dc);
     let mut min = COL_MIN.with(|c| c.get());
@@ -288,13 +298,13 @@ pub unsafe fn folder_size_fits(list: HWND, size: u64) {
     fit_browser_columns(list);
 }
 
-pub(crate) fn free_label() -> &'static str { t!("Свободно", "Free space", ja: "空き領域", pt: "Espaço livre", zh: "可用空间", es: "Espacio libre", tw: "可用空間", uk: "Вільно", fr: "Espace libre", de: "Freier Speicher", tr: "Boş alan", pl: "Wolne miejsce") }
+pub(crate) fn free_label() -> &'static str { tr!("rust_explorer.free_space") }
 
 /// This PC shows free and total space where a folder shows date and size.
 pub fn drive_columns(list: HWND, drives: bool) {
-    let date = t!("Дата изменения", "Date modified", ar: "تاريخ التعديل", ja: "更新日時", pt: "Data de modificação", zh: "修改日期", es: "Fecha de modificación", de: "Änderungsdatum", fr: "Date de modification", tr: "Değiştirilme tarihi", tw: "修改日期", uk: "Дата змінення", pl: "Data modyfikacji");
-    let size = t!("Размер", "Size", ar: "الحجم", ja: "サイズ", pt: "Tamanho", zh: "大小", es: "Tamaño", de: "Größe", fr: "Taille", tr: "Boyut", tw: "大小", ko: "크기", uk: "Розмір", pl: "Rozmiar");
-    let cap = t!("Ёмкость", "Capacity", ar: "السعة", ja: "容量", pt: "Capacidade", zh: "容量", es: "Capacidad", tw: "容量", uk: "Місткість", fr: "Capacité", de: "Kapazität", tr: "Kapasite", pl: "Pojemność");
+    let date = tr!("rust_explorer.date_modified_4");
+    let size = tr!("rust_explorer.size_3");
+    let cap = tr!("rust_explorer.capacity");
     for (i, txt) in [(1, if drives { free_label() } else if recent() { opened_label() } else { date }), (3, if drives { cap } else { size }), (4, crate::availability::header(drives))] {
         let mut text = w(txt);
         let col = LVCOLUMNW { mask: LVCF_TEXT, pszText: text.as_mut_ptr(), ..Default::default() };
