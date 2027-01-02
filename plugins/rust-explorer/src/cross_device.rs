@@ -174,7 +174,7 @@ mod tests {
             link.SetPath(PCWSTR(wide(&search).as_ptr())).unwrap();
             link.cast::<IPersistFile>().unwrap().Save(PCWSTR(wide(&lnk).as_ptr()), true).unwrap();
         }
-        let target = crate::menus::link_path(&lnk).unwrap();
+        let target = crate::context_menus::link_path(&lnk).unwrap();
         assert_eq!(target, search);
         assert_eq!(search_ms_folder_in(&target, &base), Some(camera));
         let _ = fs::remove_dir_all(&d);
